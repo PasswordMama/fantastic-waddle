@@ -1,0 +1,43 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract zip
+        id: extract
+        run: |
+          zip=$(find . -maxdepth 1 -iname '*.zip' | sort -V | tail -n 1)
+          if [ -z "$zip" ]; then
+            echo "error: no .zip file found in the repository's main folder"
+            exit 1
+          fi
+          echo "Extracting $zip"
+          unzip -o -q "$zip" -d extracted
+          gradle_file=$(find extracted -name build.gradle | head -n 1)
+          if [ -z "$gradle_file" ]; then
+            echo "error: build.gradle not found inside the zip"
+            exit 1
+          fi
+          echo "dir=$(dirname "$gradle_file")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.8.2"
+
+      - name: Build mod
+        run: gradle build --stacktrace
+        working-directory: ${{ steps.extract.outputs.dir }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: norender-jar
+          path: ${{ steps.extract.outputs.dir }}/build/libs/*.jar
+          if-no-files-found: error
